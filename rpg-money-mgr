@@ -1,0 +1,7 @@
+template-file-path: template.yaml
+parameters:
+  NEXT_PUBLIC_API_URL: https://moneymgrbackend.onrender.com
+  NEXT_PUBLIC_API_URL_STOCK: https://stock-analysis-backend-yd8w.onrender.com/api
+  NEXT_PUBLIC_API_URL_STOCK_CAPITAL: https://stock-analysis-backend-yd8w.onrender.com/api
+  NEXT_PUBLIC_API_URL_COIN_CAPITAL: https://stock-analysis-backend-yd8w.onrender.com/api
+tags: {}
