@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Box,
   Typography,
   Paper,
-  Grid,
   Table,
   TableBody,
   TableCell,
@@ -17,6 +16,7 @@ import {
   CircularProgress,
   Alert,
   Stack,
+  Chip,
   useTheme,
   useMediaQuery,
 } from "@mui/material";
@@ -47,23 +47,35 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
-  LineChart,
   Line,
 } from "recharts";
+import {
+  normalizeStockCapitalType,
+  signedStockCapitalAmount,
+} from "../../services/stockCapitalHelpers";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL_STOCK_CAPITAL;
 
+const emptyStockForm = () => ({
+  date: "",
+  amount: "",
+  currency: "NPR",
+  type: "BUY",
+});
+
+const TYPE_FILTERS = [
+  { key: "all", label: "All" },
+  { key: "BUY", label: "Buy" },
+  { key: "SELL", label: "Sell" },
+];
 
 const StockInvestmentPage = () => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const investmentColors = investmentChartColors(theme.palette.mode);
   const queryClient = useQueryClient();
-  const [formData, setFormData] = useState({
-    date: "",
-    amount: "",
-    currency: "NPR",
-  });
+  const [formData, setFormData] = useState(emptyStockForm);
+  const [typeFilter, setTypeFilter] = useState("all");
   const { data: currenciesFetched = [] } = useCurrencyQuery();
   const [openAddDialog, setOpenAddDialog] = useState(false);
   const [openEditDialog, setOpenEditDialog] = useState(false);
@@ -76,9 +88,10 @@ const StockInvestmentPage = () => {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["capitalInvestments"],
+    queryKey: ["capitalInvestments", typeFilter],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/capital`);
+      const query = typeFilter !== "all" ? `?type=${typeFilter}` : "";
+      const response = await fetch(`${API_BASE_URL}/capital${query}`);
       if (!response.ok) {
         throw new Error("Failed to fetch capital investments");
       }
@@ -86,7 +99,24 @@ const StockInvestmentPage = () => {
     },
   });
 
+  const { data: summaryResponse } = useQuery({
+    queryKey: ["capitalInvestmentsSummary"],
+    queryFn: async () => {
+      const response = await fetch(`${API_BASE_URL}/capital/summary/total`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch stock capital summary");
+      }
+      return response.json();
+    },
+  });
+
   const stockInvestments = apiResponse?.data || [];
+  const summary = summaryResponse?.data;
+
+  const invalidateCapital = () => {
+    queryClient.invalidateQueries({ queryKey: ["capitalInvestments"] });
+    queryClient.invalidateQueries({ queryKey: ["capitalInvestmentsSummary"] });
+  };
 
   // Add new investment mutation
   const addInvestmentMutation = useMutation({
@@ -104,8 +134,8 @@ const StockInvestmentPage = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["capitalInvestments"] });
-      setFormData({ date: "", amount: "", currency: "NPR" });
+      invalidateCapital();
+      setFormData(emptyStockForm());
       setOpenAddDialog(false);
     },
   });
@@ -126,8 +156,8 @@ const StockInvestmentPage = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["capitalInvestments"] });
-      setFormData({ date: "", amount: "", currency: "NPR" });
+      invalidateCapital();
+      setFormData(emptyStockForm());
       setOpenEditDialog(false);
       setSelectedInvestment(null);
     },
@@ -145,7 +175,7 @@ const StockInvestmentPage = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["capitalInvestments"] });
+      invalidateCapital();
       setOpenDeleteDialog(false);
       setSelectedInvestment(null);
     },
@@ -160,7 +190,7 @@ const StockInvestmentPage = () => {
   };
 
   const handleOpenAddDialog = () => {
-    setFormData({ date: "", amount: "", currency: "NPR" });
+    setFormData(emptyStockForm());
     setOpenAddDialog(true);
   };
 
@@ -170,6 +200,7 @@ const StockInvestmentPage = () => {
       date: investment.date.split("T")[0],
       amount: investment.amount.toString(),
       currency: investment.currency || "NPR",
+      type: investment.type === "SELL" ? "SELL" : "BUY",
     });
     setOpenEditDialog(true);
   };
@@ -186,6 +217,7 @@ const StockInvestmentPage = () => {
         date: formData.date,
         amount: parseFloat(formData.amount),
         currency: formData.currency,
+        type: formData.type === "SELL" ? "SELL" : "BUY",
       });
     }
   };
@@ -199,6 +231,7 @@ const StockInvestmentPage = () => {
           date: formData.date,
           amount: parseFloat(formData.amount),
           currency: formData.currency,
+          type: formData.type === "SELL" ? "SELL" : "BUY",
         },
       });
     }
@@ -209,50 +242,43 @@ const StockInvestmentPage = () => {
       deleteInvestmentMutation.mutate(selectedInvestment._id);
     }
   };
-  // Group investments by year
-  const getYearlyInvestments = () => {
-    if (!stockInvestments || stockInvestments.length === 0) return [];
-    
+  const chartData = useMemo(() => {
+    if (!stockInvestments.length) return [];
     const yearlyData = {};
-
     stockInvestments.forEach((investment) => {
       const year = new Date(investment.date).getFullYear();
       if (!yearlyData[year]) {
-        yearlyData[year] = 0;
+        yearlyData[year] = { year, buy: 0, sell: 0, net: 0 };
       }
-      yearlyData[year] += investment.amount;
+      const amount = Number(investment.amount || 0);
+      const type = normalizeStockCapitalType(investment.type);
+      if (type === "SELL") yearlyData[year].sell += amount;
+      else yearlyData[year].buy += amount;
+      yearlyData[year].net = yearlyData[year].buy - yearlyData[year].sell;
     });
-
     return Object.keys(yearlyData)
       .sort()
-      .map((year) => ({
-        year: year,
-        totalInvestment: yearlyData[year],
-      }));
-  };
+      .map((year) => yearlyData[year]);
+  }, [stockInvestments]);
 
-  const chartData = getYearlyInvestments();
-
-  const monthlyTimeline = () => {
-    if (!stockInvestments || stockInvestments.length === 0) return [];
+  const timelineData = useMemo(() => {
+    if (!stockInvestments.length) return [];
     const map = new Map();
     stockInvestments.forEach((inv) => {
       const d = new Date(inv.date);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
-      const prev = map.get(key) || { label, month: key, invested: 0 };
-      prev.invested += inv.amount;
+      const prev = map.get(key) || { label, month: key, netFlow: 0 };
+      prev.netFlow += signedStockCapitalAmount(inv);
       map.set(key, prev);
     });
     const arr = Array.from(map.values()).sort((a, b) => (a.month > b.month ? 1 : -1));
     let running = 0;
     return arr.map((entry) => {
-      running += entry.invested;
+      running += entry.netFlow;
       return { ...entry, cumulative: running };
     });
-  };
-
-  const timelineData = monthlyTimeline();
+  }, [stockInvestments]);
   
   if (isLoading) {
     return (
@@ -291,20 +317,28 @@ const StockInvestmentPage = () => {
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
+      const row = payload[0]?.payload;
       return (
         <Paper
           sx={{
             p: 2,
             bgcolor: "background.paper",
-            border: "1px solid", borderColor: "divider",
+            border: "1px solid",
+            borderColor: "divider",
             borderRadius: 2,
           }}
         >
           <Typography variant="body2" sx={{ color: "text.primary", fontWeight: 600 }}>
-            Year: {payload[0].payload.year}
+            Year: {row?.year}
+          </Typography>
+          <Typography variant="body2" sx={{ color: "success.main", fontWeight: 600 }}>
+            Buy: {formatCurrency(row?.buy ?? 0)}
           </Typography>
           <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600 }}>
-            Investment: {formatCurrency(payload[0].value)}
+            Sell: {formatCurrency(row?.sell ?? 0)}
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.primary", fontWeight: 700, mt: 0.5 }}>
+            Net: {formatCurrency(row?.net ?? 0)}
           </Typography>
         </Paper>
       );
@@ -315,7 +349,7 @@ const StockInvestmentPage = () => {
   const MomentumTooltip = ({ active, payload, label }) => {
     if (!active || !payload || !payload.length) return null;
 
-    const monthly = payload.find((p) => p.dataKey === "invested")?.value;
+    const monthly = payload.find((p) => p.dataKey === "netFlow")?.value;
     const cumulative = payload.find((p) => p.dataKey === "cumulative")?.value;
     const monthLabel = label ?? payload?.[0]?.payload?.label ?? "-";
 
@@ -336,7 +370,7 @@ const StockInvestmentPage = () => {
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <Box sx={{ width: 10, height: 10, borderRadius: "50%", backgroundColor: "success.main" }} />
             <Typography variant="body2" sx={{ color: "success.main", fontWeight: 700 }}>
-              Monthly invested: {formatCurrency(monthly ?? 0)}
+              Net flow: {formatCurrency(monthly ?? 0)}
             </Typography>
           </Box>
 
@@ -359,15 +393,34 @@ const StockInvestmentPage = () => {
     });
   };
 
-  const totalInvestment = apiResponse?.totalAmount || stockInvestments.reduce((sum, inv) => sum + inv.amount, 0);
-  const averageInvestment = stockInvestments.length > 0 ? totalInvestment / stockInvestments.length : 0;
-  const lastInvestment = stockInvestments.length
-    ? stockInvestments.reduce((latest, inv) =>
-        new Date(inv.date) > new Date(latest.date) ? inv : latest
-      )
-    : null;
-  const lastInvestmentDate = lastInvestment ? formatDate(lastInvestment.date) : "—";
-  const lastInvestmentAmount = lastInvestment?.amount ?? 0;
+  const totalBuyAmount =
+    summary?.totalBuyAmount ??
+    apiResponse?.totalBuyAmount ??
+    stockInvestments.reduce(
+      (sum, inv) => sum + (normalizeStockCapitalType(inv.type) === "BUY" ? Number(inv.amount || 0) : 0),
+      0
+    );
+  const totalSellAmount =
+    summary?.totalSellAmount ??
+    apiResponse?.totalSellAmount ??
+    stockInvestments.reduce(
+      (sum, inv) => sum + (normalizeStockCapitalType(inv.type) === "SELL" ? Number(inv.amount || 0) : 0),
+      0
+    );
+  const netCapital =
+    summary?.totalCapital ??
+    apiResponse?.totalAmount ??
+    totalBuyAmount - totalSellAmount;
+  const recordCount = summary?.recordCount ?? apiResponse?.count ?? stockInvestments.length;
+  const lastInvestmentDate = summary?.lastInvestmentDate
+    ? formatDate(summary.lastInvestmentDate)
+    : stockInvestments.length
+      ? formatDate(
+          stockInvestments.reduce((latest, inv) =>
+            new Date(inv.date) > new Date(latest.date) ? inv : latest
+          ).date
+        )
+      : "—";
 
   return (
     <Box sx={{ width: "100%" }}>
@@ -376,7 +429,7 @@ const StockInvestmentPage = () => {
         open={openAddDialog}
         onClose={() => setOpenAddDialog(false)}
         title="Add Stock Investment"
-        subtitle="Record capital invested in NPR"
+        subtitle="Record stock capital buy or sell in NPR"
         icon={ShowChartIcon}
         headerVariant="stock"
         formId="stock-add-form"
@@ -398,7 +451,7 @@ const StockInvestmentPage = () => {
         open={openEditDialog}
         onClose={() => setOpenEditDialog(false)}
         title="Edit Stock Investment"
-        subtitle="Update date or amount for this entry"
+        subtitle="Update type, date, amount, or currency"
         icon={EditIcon}
         headerVariant="stock"
         formId="stock-edit-form"
@@ -429,11 +482,16 @@ const StockInvestmentPage = () => {
         rows={
           selectedInvestment
             ? [
+                {
+                  label: "Type",
+                  value: normalizeStockCapitalType(selectedInvestment.type),
+                  color: normalizeStockCapitalType(selectedInvestment.type) === "SELL" ? colors.error : colors.success,
+                },
                 { label: "Date", value: formatDate(selectedInvestment.date) },
                 {
                   label: "Amount",
                   value: formatCurrency(selectedInvestment.amount),
-                  color: "error.main",
+                  color: normalizeStockCapitalType(selectedInvestment.type) === "SELL" ? "error.main" : "success.main",
                 },
               ]
             : []
@@ -459,24 +517,24 @@ const StockInvestmentPage = () => {
           }}
         >
           <InvestmentStatCard
-            label="Total investments"
-            value={formatCurrency(totalInvestment)}
-            sub="All time"
+            label="Net capital"
+            value={formatCurrency(netCapital)}
+            sub="Total buy − total sell"
             color={colors.errorDark}
             icon={ShowChartIcon}
           />
           <InvestmentStatCard
-            label="Average per entry"
-            value={formatCurrency(averageInvestment)}
-            sub={`${stockInvestments.length} entries`}
-            color={colors.primaryDark}
+            label="Total buy"
+            value={formatCurrency(totalBuyAmount)}
+            sub={`${recordCount} records`}
+            color={colors.successDark}
             icon={TrendingUpIcon}
           />
           <InvestmentStatCard
-            label="Last investment"
-            value={lastInvestment ? formatCurrency(lastInvestmentAmount) : lastInvestmentDate}
-            sub={lastInvestment ? lastInvestmentDate : "Most recent"}
-            color={colors.successDark}
+            label="Total sell"
+            value={formatCurrency(totalSellAmount)}
+            sub={lastInvestmentDate !== "—" ? `Last activity ${lastInvestmentDate}` : "Withdrawals / sales"}
+            color={colors.errorDark}
             icon={CalendarMonthIcon}
           />
         </Stack>
@@ -501,8 +559,33 @@ const StockInvestmentPage = () => {
             transition: "all 0.3s ease",
           }}
         >
-          Add Investment
+          Add Capital
         </Button>
+      </Stack>
+
+      <Stack direction="row" spacing={1} sx={{ mb: 3, flexWrap: "wrap", gap: 1 }}>
+        {TYPE_FILTERS.map((filter) => {
+          const active = typeFilter === filter.key;
+          return (
+            <Button
+              key={filter.key}
+              size="small"
+              onClick={() => setTypeFilter(filter.key)}
+              sx={{
+                borderRadius: "999px",
+                textTransform: "none",
+                fontWeight: 700,
+                px: 2,
+                bgcolor: active ? alpha(colors.errorDark, 0.15) : "background.default",
+                color: active ? colors.errorDark : "text.secondary",
+                border: "1px solid",
+                borderColor: active ? alpha(colors.errorDark, 0.45) : "divider",
+              }}
+            >
+              {filter.label}
+            </Button>
+          );
+        })}
       </Stack>
 
       {/* Bar Chart */}
@@ -534,7 +617,7 @@ const StockInvestmentPage = () => {
                 Yearly Investment Overview
               </Typography>
               <Typography variant="body2" sx={{ color: "text.secondary", fontSize: { xs: "0.8125rem", sm: "0.875rem" } }}>
-                Total amount invested per year
+                Buy vs sell amounts per year (net = buy − sell)
               </Typography>
             </Box>
           </Box>
@@ -568,12 +651,8 @@ const StockInvestmentPage = () => {
                   </span>
                 )}
               />
-              <Bar
-                dataKey="totalInvestment"
-                fill="url(#stockGradient)"
-                name="Total Investment"
-                radius={[8, 8, 0, 0]}
-              />
+              <Bar dataKey="buy" fill={colors.successDark} name="Buy" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="sell" fill={colors.errorDark} name="Sell" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Paper>
@@ -637,7 +716,7 @@ const StockInvestmentPage = () => {
                 Investment Momentum
               </Typography>
               <Typography variant="body2" sx={{ color: "text.secondary", fontSize: { xs: "0.8125rem", sm: "0.875rem" } }}>
-                Monthly contributions and the running total over time
+                Monthly net capital flow and running net total
               </Typography>
             </Box>
           </Box>
@@ -690,8 +769,8 @@ const StockInvestmentPage = () => {
               />
               <Area
                 type="monotone"
-                dataKey="invested"
-                name="Monthly invested"
+                dataKey="netFlow"
+                name="Monthly net flow"
                 stroke={investmentColors.areaLine}
                 fill="url(#areaFill)"
                 strokeWidth={2.5}
@@ -722,7 +801,7 @@ const StockInvestmentPage = () => {
           </ResponsiveContainer>
 
           <Typography variant="body2" sx={{ color: "text.secondary", mt: 1.5, px: 2 }}>
-            Tip: hover over a month to see both the monthly invested amount and the cumulative total.
+            Tip: hover over a month to see net flow (buy − sell) and cumulative net capital.
           </Typography>
         </Paper>
       )}
@@ -779,6 +858,21 @@ const StockInvestmentPage = () => {
                     color: "text.primary",
                     letterSpacing: 0.5,
                     textTransform: "uppercase",
+                    borderBottom: "2px solid",
+                    borderBottomColor: "error.main",
+                  }}
+                >
+                  Type
+                </TableCell>
+                <TableCell
+                  align="center"
+                  sx={{
+                    fontWeight: "bold",
+                    fontSize: "0.85rem",
+                    bgcolor: "background.paper",
+                    color: "text.primary",
+                    letterSpacing: 0.5,
+                    textTransform: "uppercase",
                     borderBottom: "2px solid", borderBottomColor: "error.main",
                   }}
                 >
@@ -815,7 +909,12 @@ const StockInvestmentPage = () => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {[...stockInvestments].map((transaction, index) => (
+              {[...stockInvestments]
+                .sort((a, b) => new Date(b.date) - new Date(a.date))
+                .map((transaction) => {
+                const rowType = normalizeStockCapitalType(transaction.type);
+                const isSell = rowType === "SELL";
+                return (
                 <TableRow
                   key={transaction._id}
                   sx={{
@@ -837,7 +936,21 @@ const StockInvestmentPage = () => {
                     </Typography>
                   </TableCell>
                   <TableCell align="center">
-                    <Typography variant="body1" fontWeight="700" sx={{ color: "error.main" }}>
+                    <Chip
+                      label={rowType}
+                      size="small"
+                      sx={{
+                        fontWeight: 800,
+                        bgcolor: alpha(isSell ? colors.error : colors.success, 0.12),
+                        color: isSell ? colors.errorDark : colors.successDark,
+                        border: "1px solid",
+                        borderColor: alpha(isSell ? colors.error : colors.success, 0.35),
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell align="center">
+                    <Typography variant="body1" fontWeight="700" sx={{ color: isSell ? "error.main" : "success.main" }}>
+                      {isSell ? "−" : "+"}
                       {formatCurrency(transaction.amount)}
                     </Typography>
                   </TableCell>
@@ -883,7 +996,8 @@ const StockInvestmentPage = () => {
                     </Box>
                   </TableCell>
                 </TableRow>
-              ))}
+              );
+              })}
             </TableBody>
           </Table>
         </TableContainer>

@@ -18,11 +18,16 @@ import {
   InputAdornment,
   Divider,
   MenuItem,
+  Radio,
+  RadioGroup,
+  FormControlLabel,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import PaymentsIcon from "@mui/icons-material/Payments";
+import TrendingUpIcon from "@mui/icons-material/TrendingUp";
+import TrendingDownIcon from "@mui/icons-material/TrendingDown";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import {
   colors,
@@ -36,8 +41,11 @@ import {
   dangerButtonSx,
   gradients,
   insetPanelSx,
+  typeTogglePaperSx,
+  typeToggleTextSx,
 } from "../../themeStyles";
 import { getCurrencyMenuOptions } from "../../services/useCurrencyServices";
+import { normalizeStockCapitalType } from "../../services/stockCapitalHelpers";
 
 // Calmer "Dark" tints throughout — the punchier base tones read as too
 // vivid/neon for form field accents.
@@ -177,15 +185,80 @@ const FormSection = ({ title, subtitle, children }) => (
   </Box>
 );
 
+const StockCapitalTypeSelector = ({ value, onChange }) => {
+  const selected = normalizeStockCapitalType(value);
+  return (
+    <Box sx={{ mb: 2.5 }}>
+      <Typography variant="overline" sx={{ color: "text.secondary", fontWeight: 700, letterSpacing: 1.2 }}>
+        Transaction type
+      </Typography>
+      <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
+        BUY adds capital; SELL records a withdrawal or sale
+      </Typography>
+      <RadioGroup
+        row
+        name="type"
+        value={selected}
+        onChange={onChange}
+        sx={{ gap: 2, "& .MuiFormControlLabel-root": { flex: 1, m: 0 } }}
+      >
+        {[
+          { type: "BUY", label: "Buy", hint: "Capital in", icon: TrendingUpIcon, kind: "Income" },
+          { type: "SELL", label: "Sell", hint: "Capital out", icon: TrendingDownIcon, kind: "Expense" },
+        ].map(({ type, label, hint, icon: Icon, kind }) => {
+          const isSelected = selected === type;
+          return (
+            <Paper
+              key={type}
+              elevation={0}
+              sx={typeTogglePaperSx(isSelected, kind === "Income" ? "Income" : "Expense")}
+              onClick={() => onChange({ target: { name: "type", value: type } })}
+            >
+              <FormControlLabel
+                value={type}
+                control={
+                  <Radio
+                    sx={{
+                      color: kind === "Income" ? "success.dark" : "error.main",
+                      "&.Mui-checked": { color: kind === "Income" ? "success.dark" : "error.main" },
+                    }}
+                  />
+                }
+                label={
+                  <Stack spacing={0.25}>
+                    <Stack direction="row" alignItems="center" spacing={0.75}>
+                      <Icon sx={{ fontSize: 20, color: kind === "Income" ? "success.dark" : "error.main" }} />
+                      <Typography sx={typeToggleTextSx(isSelected, kind === "Income" ? "Income" : "Expense")}>
+                        {label}
+                      </Typography>
+                    </Stack>
+                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                      {hint}
+                    </Typography>
+                  </Stack>
+                }
+                sx={{ p: 1.5, width: "100%", m: 0 }}
+              />
+            </Paper>
+          );
+        })}
+      </RadioGroup>
+    </Box>
+  );
+};
+
 export const StockFormFields = ({ formId, formData, onChange, onSubmit, currencies = [], accent = "error" }) => {
   const fieldSx = accentFieldSx(accent);
-  const accentColor = ACCENT_MAP[accent] || colors.primaryDark;
+  const capitalType = normalizeStockCapitalType(formData.type);
+  const accentColor =
+    capitalType === "SELL" ? colors.errorDark : ACCENT_MAP[accent] || colors.primaryDark;
   const previewAmount = formData.amount && !Number.isNaN(Number(formData.amount)) ? Number(formData.amount) : null;
   return (
     <Box component="form" id={formId} onSubmit={onSubmit}>
       <Stack spacing={3}>
         <Paper elevation={0} sx={{ ...insetPanelSx, p: { xs: 2, sm: 2.5 } }}>
-          <FormSection title="Investment details" subtitle={`Capital contribution in ${formData.currency || "NPR"}`}>
+          <StockCapitalTypeSelector value={formData.type} onChange={onChange} />
+          <FormSection title="Investment details" subtitle={`Capital ${capitalType === "SELL" ? "withdrawn" : "contributed"} in ${formData.currency || "NPR"}`}>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
                 <TextField
@@ -267,7 +340,7 @@ export const StockFormFields = ({ formId, formData, onChange, onSubmit, currenci
                 }}
               >
                 <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 600 }}>
-                  You're about to add
+                  {capitalType === "SELL" ? "You're about to record a sell of" : "You're about to add"}
                 </Typography>
                 <Typography variant="h6" fontWeight={800} sx={{ color: accentColor, mt: 0.25 }}>
                   {previewAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })} {formData.currency || "NPR"}

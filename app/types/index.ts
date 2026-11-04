@@ -47,11 +47,26 @@ export interface SsfCapitalSummary {
   records: SsfCapitalRecord[];
 }
 
+export type StockCapitalType = "BUY" | "SELL";
+
 export interface StockInvestment {
   _id: string;
   date: string;
   amount: number;
+  type: StockCapitalType;
   currency: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface StockCapitalSummary {
+  totalCapital: number;
+  totalBuyAmount: number;
+  totalSellAmount: number;
+  recordCount: number;
+  firstInvestmentDate?: string;
+  lastInvestmentDate?: string;
+  averageInvestment: number;
 }
 
 export interface CoinInvestment {

@@ -32,6 +32,10 @@ import SipInvestmentPage from "./SipInvestmentPage";
 import SsfInvestmentPage from "./SsfInvestmentPage";
 import { InvestmentStatCard } from "./InvestmentFormUi";
 import { themedCardSx, colors, investmentChartColors } from "../../themeStyles";
+import {
+  normalizeStockCapitalType,
+  signedStockCapitalAmount,
+} from "../../services/stockCapitalHelpers";
 
 const STOCK_API = process.env.NEXT_PUBLIC_API_URL_STOCK_CAPITAL;
 const COIN_API = process.env.NEXT_PUBLIC_API_URL_COIN_CAPITAL;
@@ -106,7 +110,12 @@ const InvestmentsPage = () => {
   const sipRecords = sipResp?.data || [];
   const ssfRecords = ssfResp?.data || [];
 
-  const stockTotal = useMemo(() => stockRecords.reduce((sum, r) => sum + Number(r.amount || 0), 0), [stockRecords]);
+  const stockTotal = useMemo(
+    () =>
+      stockResp?.totalAmount ??
+      stockRecords.reduce((sum, r) => sum + signedStockCapitalAmount(r), 0),
+    [stockResp, stockRecords]
+  );
   const sipTotal = useMemo(() => sipRecords.reduce((sum, r) => sum + Number(r.amount || 0), 0), [sipRecords]);
   const ssfTotal = useMemo(
     () =>
@@ -122,7 +131,7 @@ const InvestmentsPage = () => {
   const allocationData = useMemo(
     () =>
       [
-        { name: "Stock", value: stockTotal, color: stockColor },
+        { name: "Stock (net)", value: Math.max(stockTotal, 0), color: stockColor },
         { name: "SIP", value: sipTotal, color: sipColor },
         { name: "SSF", value: ssfTotal, color: ssfColor },
       ].filter((d) => d.value > 0),
@@ -148,7 +157,9 @@ const InvestmentsPage = () => {
         const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
         const entry = map.get(mk) || { mk, label, stock: 0, sip: 0, ssf: 0 };
-        entry[key] += Number(r.amount || 0);
+        const signed =
+          key === "stock" ? signedStockCapitalAmount(r) : Number(r.amount || 0);
+        entry[key] += signed;
         map.set(mk, entry);
       });
     };
@@ -175,10 +186,10 @@ const InvestmentsPage = () => {
     const items = [
       ...stockRecords.map((r) => ({
         id: r._id,
-        type: "Stock",
-        color: stockColor,
+        type: `Stock · ${normalizeStockCapitalType(r.type)}`,
+        color: normalizeStockCapitalType(r.type) === "SELL" ? colors.errorDark : stockColor,
         date: r.date,
-        amount: Number(r.amount || 0),
+        amount: signedStockCapitalAmount(r),
         currency: r.currency || "NPR",
         formatter: fmtNPR,
       })),
@@ -384,7 +395,13 @@ const InvestmentsPage = () => {
                 spacing={{ xs: 1.25, sm: 1.5 }}
                 sx={{ mb: { xs: 2.5, sm: 3 }, overflowX: { xs: "auto", sm: "visible" }, pb: { xs: 0.5, sm: 0 }, "&::-webkit-scrollbar": { display: "none" } }}
               >
-                <InvestmentStatCard label="Stock capital" value={fmtNPR(stockTotal)} sub={`${stockRecords.length} entries`} color={stockColor} icon={ShowChartIcon} />
+                <InvestmentStatCard
+                  label="Stock capital (net)"
+                  value={fmtNPR(stockTotal)}
+                  sub={`${stockRecords.length} entries · buy − sell`}
+                  color={stockColor}
+                  icon={ShowChartIcon}
+                />
                 <InvestmentStatCard label="SIP capital" value={fmtNPR(sipTotal)} sub={`${sipRecords.length} entries`} color={sipColor} icon={SavingsIcon} />
                 <InvestmentStatCard
                   label="SSF capital"
