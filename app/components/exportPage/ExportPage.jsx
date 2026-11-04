@@ -5,7 +5,6 @@ import {
   Button,
   Paper,
   Alert,
-  CircularProgress,
   FormControl,
   FormLabel,
   TextField,
@@ -33,6 +32,7 @@ import TrendingDownIcon from "@mui/icons-material/TrendingDown";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { themedCardSx, colors, gradients, currencyBadgeSx } from "../../themeStyles";
+import PageLoadingState from "../common/PageLoadingState";
 
 const KpiCard = ({ icon: Icon, label, value, gradient, glow }) => (
   <Box
@@ -634,9 +634,7 @@ const ExportPage = () => {
           </LocalizationProvider>
 
           {isPending ? (
-            <Box sx={{ display: "flex", justifyContent: "center", my: 3 }}>
-              <CircularProgress size={32} sx={{ color: "primary.main" }} />
-            </Box>
+            <PageLoadingState variant="inline" message="Loading export data..." showMessage />
           ) : error ? (
             <Alert severity="error" sx={{ borderRadius: 2 }}>
               Error loading transaction data. Please try again later.

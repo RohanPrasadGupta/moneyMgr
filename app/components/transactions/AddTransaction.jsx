@@ -37,6 +37,7 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import PageLoadingState from "../common/PageLoadingState";
 import { useCategoryQuery } from "../../services/useCategoryServices";
 import { useCurrencyQuery, getCurrencyMenuOptions } from "../../services/useCurrencyServices";
 import {
@@ -492,9 +493,7 @@ const AddTransaction = ({ open = true, setAddModalOpen }) => {
                   }}
                 >
                   {isPending ? (
-                    <Box sx={{ display: "flex", justifyContent: "center", p: 2 }}>
-                      <CircularProgress size={28} sx={{ color: accentColor }} />
-                    </Box>
+                    <PageLoadingState variant="inline" minHeight={120} sx={{ py: 2 }} />
                   ) : filteredCategories.length === 0 ? (
                     <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 2 }}>
                       No {form.type.toLowerCase()} categories yet. Create one with New.

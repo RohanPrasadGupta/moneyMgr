@@ -41,6 +41,7 @@ import {
   dangerButtonSx,
 } from "../../themeStyles";
 import { InvestmentDeleteDialog } from "../investmentsComp/InvestmentFormUi";
+import PageLoadingState from "../common/PageLoadingState";
 import {
   createNote,
   deleteNote,
@@ -282,12 +283,7 @@ const StickyNoteEditor = ({
       </Box>
       <DialogContent sx={{ px: { xs: 2, sm: 3 }, pt: 1, pb: 2.5 }}>
         {loading ? (
-          <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", py: 8, gap: 1.5 }}>
-            <CircularProgress size={36} sx={{ color: style.pin }} />
-            <Typography variant="body2" sx={{ opacity: 0.75 }}>
-              Opening note...
-            </Typography>
-          </Box>
+          <PageLoadingState variant="section" message="Opening note..." showMessage minHeight={280} />
         ) : (
           <Box component="form" id="sticky-note-form" onSubmit={onSave}>
             <TextField
@@ -612,21 +608,7 @@ const NotesPage = () => {
       </Box>
 
       {isPending ? (
-        <Box
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: 400,
-            gap: 2,
-          }}
-        >
-          <CircularProgress size={48} sx={{ color: colors.primary }} />
-          <Typography variant="body1" sx={{ color: "text.secondary" }}>
-            Loading notes...
-          </Typography>
-        </Box>
+        <PageLoadingState message="Loading notes..." />
       ) : isError ? (
         <Paper
           sx={{

@@ -70,6 +70,7 @@ import {
   statCardSx,
 } from "../../themeStyles";
 import { InvestmentStatCard } from "./InvestmentFormUi";
+import PageLoadingState from "../common/PageLoadingState";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL_STOCK_CAPITAL;
 
@@ -866,11 +867,7 @@ const SipInvestmentPage = () => {
   };
 
   if (isLoading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 400 }}>
-        <CircularProgress sx={{ color: "success.main" }} />
-      </Box>
-    );
+    return <PageLoadingState message="Loading SIP investments..." />;
   }
 
   if (error) {

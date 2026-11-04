@@ -9,10 +9,10 @@ import {
   Chip,
   useTheme,
   useMediaQuery,
-  CircularProgress,
   Alert,
 } from "@mui/material";
 import TitleHeader from "../header/TitleHeader";
+import PageLoadingState from "../common/PageLoadingState";
 import { alpha } from "@mui/material/styles";
 import React, { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -716,9 +716,7 @@ const AnalysisPage = () => {
             }}
           >
             {isPendingAnalysis ? (
-              <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: chartHeight, width: "100%" }}>
-                <CircularProgress size={36} sx={{ color: "primary.main" }} />
-              </Box>
+              <PageLoadingState variant="section" minHeight={chartHeight} />
             ) : (
               <>
                 {pieDataExpense.length === 0 ? (
@@ -841,9 +839,7 @@ const AnalysisPage = () => {
             }}
           >
             {isPendingAnalysis ? (
-              <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: chartHeight, width: "100%" }}>
-                <CircularProgress size={36} sx={{ color: "primary.main" }} />
-              </Box>
+              <PageLoadingState variant="section" minHeight={chartHeight} />
             ) : (
               <>
                 {pieDataIncome.length === 0 ? (
@@ -1202,9 +1198,7 @@ const AnalysisPage = () => {
           }}
         >
           {testLoading ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 6, width: "100%" }}>
-              <CircularProgress size={40} sx={{ color: "primary.main" }} />
-            </Box>
+            <PageLoadingState variant="section" message="Loading chart data..." showMessage minHeight={300} />
           ) : (
             <Box sx={{ width: "100%", minHeight: 300, borderRadius: 2, p: { xs: 0, sm: 1 } }}>
               <HighchartsReact

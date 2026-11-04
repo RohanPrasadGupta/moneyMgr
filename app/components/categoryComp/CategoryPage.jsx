@@ -57,6 +57,7 @@ import {
   InvestmentDialogHeader,
   accentFieldSx,
 } from "../investmentsComp/InvestmentFormUi";
+import PageLoadingState from "../common/PageLoadingState";
 
 const CategoryTypeSelector = ({ value, onChange }) => (
   <Box>
@@ -323,9 +324,7 @@ const CurrencyManagerDialog = ({ open, onClose, currencies = [], isPending, onAd
       </Button>
 
       {isPending ? (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-          <CircularProgress size={32} sx={{ color: colors.primary }} />
-        </Box>
+        <PageLoadingState variant="inline" minHeight={160} />
       ) : currencies.length === 0 ? (
         <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 3 }}>
           No currencies yet. Add your first one above.
@@ -1019,21 +1018,7 @@ const CategoryPage = () => {
       </Box>
 
       {isPending ? (
-        <Box
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: 400,
-            gap: 2,
-          }}
-        >
-          <CircularProgress size={48} sx={{ color: colors.primary }} />
-          <Typography variant="body1" sx={{ color: "text.secondary" }}>
-            Loading categories...
-          </Typography>
-        </Box>
+        <PageLoadingState message="Loading categories..." />
       ) : isError ? (
         <Paper
           sx={{

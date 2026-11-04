@@ -32,6 +32,7 @@ import {
   Switch,
 } from "@mui/material";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import PageLoadingState from "../common/PageLoadingState";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import TrendingDownIcon from "@mui/icons-material/TrendingDown";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -529,24 +530,7 @@ const StocksPage = () => {
     >
       {/* Loading State */}
       {isLoading && (
-        <Box
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: "50vh",
-            gap: 2,
-          }}
-        >
-          <CircularProgress size={60} sx={{ color: "primary.main" }} />
-          <Typography
-            variant="h6"
-            sx={{ color: "text.primary", fontWeight: 500 }}
-          >
-            Loading stock transactions...
-          </Typography>
-        </Box>
+        <PageLoadingState message="Loading stock transactions..." minHeight="50vh" />
       )}
 
       {/* Error State */}

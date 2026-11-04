@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Box, Typography, Paper, Stack, useMediaQuery, useTheme, CircularProgress } from "@mui/material";
+import { Box, Typography, Paper, Stack, useMediaQuery, useTheme } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -32,6 +32,7 @@ import SipInvestmentPage from "./SipInvestmentPage";
 import SsfInvestmentPage from "./SsfInvestmentPage";
 import { InvestmentStatCard } from "./InvestmentFormUi";
 import { themedCardSx, colors, investmentChartColors } from "../../themeStyles";
+import PageLoadingState from "../common/PageLoadingState";
 import {
   normalizeStockCapitalType,
   signedStockCapitalAmount,
@@ -384,9 +385,7 @@ const InvestmentsPage = () => {
           </Stack>
 
           {isOverviewLoading ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 5 }}>
-              <CircularProgress size={36} sx={{ color: coinColor }} />
-            </Box>
+            <PageLoadingState variant="section" message="Loading portfolio overview..." showMessage minHeight={280} />
           ) : !hasOverviewData ? (
             <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 4 }}>
               No investment records yet — add your first entry in any of the tabs above to see your portfolio overview.

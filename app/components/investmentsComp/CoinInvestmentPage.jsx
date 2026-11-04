@@ -53,6 +53,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import PageLoadingState from "../common/PageLoadingState";
 import {
   normalizeCapitalType,
   signedCoinAmount,
@@ -363,14 +364,7 @@ const CoinInvestmentPage = () => {
   const nprSubText = (bhtAmount) => `≈ ${formatCurrencyNPR(convertBhtToNpr(bhtAmount))}`;
 
   if (isLoading) {
-    return (
-      <Box sx={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", minHeight: 400, gap: 2 }}>
-        <CircularProgress size={60} sx={{ color: "error.main" }} />
-        <Typography variant="h6" sx={{ color: "text.secondary", fontWeight: 600 }}>
-          Loading coin investments...
-        </Typography>
-      </Box>
-    );
+    return <PageLoadingState message="Loading coin investments..." />;
   }
 
   if (error) {

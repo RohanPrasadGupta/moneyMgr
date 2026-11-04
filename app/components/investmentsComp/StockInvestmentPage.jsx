@@ -36,6 +36,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCurrencyQuery } from "../../services/useCurrencyServices";
+import PageLoadingState from "../common/PageLoadingState";
 import {
   BarChart,
   Bar,
@@ -281,11 +282,7 @@ const StockInvestmentPage = () => {
   }, [stockInvestments]);
   
   if (isLoading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 400 }}>
-        <CircularProgress sx={{ color: "error.main" }} />
-      </Box>
-    );
+    return <PageLoadingState message="Loading stock investments..." />;
   }
 
   if (error) {

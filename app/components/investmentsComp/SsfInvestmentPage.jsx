@@ -56,6 +56,7 @@ import {
   InvestmentStatCard,
   accentFieldSx,
 } from "./InvestmentFormUi";
+import PageLoadingState from "../common/PageLoadingState";
 import {
   createSsf,
   deleteSsf,
@@ -404,11 +405,7 @@ const SsfInvestmentPage = () => {
     Number(formData.monthsPaid) >= 1;
 
   if (isLoading || summaryLoading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 400 }}>
-        <CircularProgress sx={{ color: SSF_ACCENT }} />
-      </Box>
-    );
+    return <PageLoadingState message="Loading SSF records..." />;
   }
 
   if (error) {

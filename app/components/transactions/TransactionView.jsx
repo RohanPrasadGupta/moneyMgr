@@ -40,6 +40,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import CircularProgress from "@mui/material/CircularProgress";
+import PageLoadingState from "../common/PageLoadingState";
 import CloseIcon from "@mui/icons-material/Close";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DateTimePicker } from "@mui/x-date-pickers/DateTimePicker";
@@ -351,17 +352,12 @@ const TransactionView = () => {
           borderRadius: { xs: 0, sm: 3 },
           boxShadow: { xs: 0, sm: 4 },
           minHeight: { xs: "calc(100vh - 100px)", sm: "calc(100vh - 150px)", md: 600 },
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 2,
         }}
       >
-        <CircularProgress size={60} sx={{ color: "error.main" }} />
-        <Typography variant="body1" sx={{ color: "text.secondary", fontSize: { xs: "0.875rem", sm: "1rem" } }}>
-          Loading transactions...
-        </Typography>
+        <PageLoadingState
+          message="Loading transactions..."
+          minHeight={{ xs: "calc(100vh - 140px)", sm: "calc(100vh - 190px)", md: 560 }}
+        />
       </Box>
     );
 
