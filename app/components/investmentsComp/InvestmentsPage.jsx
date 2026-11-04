@@ -21,6 +21,7 @@ import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
 import ShowChartIcon from "@mui/icons-material/ShowChart";
 import CurrencyBitcoinIcon from "@mui/icons-material/CurrencyBitcoin";
 import SavingsIcon from "@mui/icons-material/Savings";
+import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
 import PieChartOutlineIcon from "@mui/icons-material/PieChartOutline";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import HistoryIcon from "@mui/icons-material/History";
@@ -28,6 +29,7 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import StockInvestmentPage from "./StockInvestmentPage";
 import CoinInvestmentPage from "./CoinInvestmentPage";
 import SipInvestmentPage from "./SipInvestmentPage";
+import SsfInvestmentPage from "./SsfInvestmentPage";
 import { InvestmentStatCard } from "./InvestmentFormUi";
 import { themedCardSx, colors, investmentChartColors } from "../../themeStyles";
 
@@ -36,6 +38,8 @@ const COIN_API = process.env.NEXT_PUBLIC_API_URL_COIN_CAPITAL;
 
 const SIP_COLOR_DARK = "#8e24aa";
 const SIP_COLOR_LIGHT = "#ce93d8";
+const SSF_COLOR_DARK = "#00695c";
+const SSF_COLOR_LIGHT = "#4db6ac";
 
 const fmtNPR = (n) => new Intl.NumberFormat("en-NP", { style: "currency", currency: "NPR", minimumFractionDigits: 0 }).format(n || 0);
 const fmtTHB = (n) => new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", minimumFractionDigits: 0 }).format(n || 0);
@@ -53,6 +57,7 @@ const InvestmentsPage = () => {
   const stockColor = colors.errorDark;
   const coinColor = colors.primaryDark;
   const sipColor = isLight ? SIP_COLOR_DARK : SIP_COLOR_LIGHT;
+  const ssfColor = isLight ? SSF_COLOR_DARK : SSF_COLOR_LIGHT;
   const warningColor = colors.warning;
 
   const TABS = [
@@ -60,6 +65,7 @@ const InvestmentsPage = () => {
     { key: "stock", label: "Stock Investment", shortLabel: "Stock", icon: ShowChartIcon, color: stockColor },
     { key: "coin", label: "Coin Investment", shortLabel: "Coin", icon: CurrencyBitcoinIcon, color: warningColor },
     { key: "sip", label: "SIP Investment", shortLabel: "SIP", icon: SavingsIcon, color: sipColor },
+    { key: "ssf", label: "SSF", shortLabel: "SSF", icon: HealthAndSafetyIcon, color: ssfColor },
   ];
 
   const { data: stockResp, isLoading: stockLoading } = useQuery({
@@ -86,26 +92,41 @@ const InvestmentsPage = () => {
       return res.json();
     },
   });
+  const { data: ssfResp, isLoading: ssfLoading } = useQuery({
+    queryKey: ["ssfCapitalInvestments"],
+    queryFn: async () => {
+      const res = await fetch(`${STOCK_API}/ssf-capital`);
+      if (!res.ok) throw new Error("Failed to fetch SSF capital");
+      return res.json();
+    },
+  });
 
   const stockRecords = stockResp?.data || [];
   const coinRecords = coinResp?.data || [];
   const sipRecords = sipResp?.data || [];
+  const ssfRecords = ssfResp?.data || [];
 
   const stockTotal = useMemo(() => stockRecords.reduce((sum, r) => sum + Number(r.amount || 0), 0), [stockRecords]);
   const sipTotal = useMemo(() => sipRecords.reduce((sum, r) => sum + Number(r.amount || 0), 0), [sipRecords]);
+  const ssfTotal = useMemo(
+    () =>
+      ssfResp?.totalAmount ?? ssfRecords.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0),
+    [ssfResp, ssfRecords]
+  );
   const coinTotal = useMemo(
     () => coinResp?.summary?.grandTotal ?? coinRecords.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0),
     [coinResp, coinRecords]
   );
-  const nprPortfolioTotal = stockTotal + sipTotal;
+  const nprPortfolioTotal = stockTotal + sipTotal + ssfTotal;
 
   const allocationData = useMemo(
     () =>
       [
         { name: "Stock", value: stockTotal, color: stockColor },
         { name: "SIP", value: sipTotal, color: sipColor },
+        { name: "SSF", value: ssfTotal, color: ssfColor },
       ].filter((d) => d.value > 0),
-    [stockTotal, sipTotal, stockColor, sipColor]
+    [stockTotal, sipTotal, ssfTotal, stockColor, sipColor, ssfColor]
   );
 
   const entryCountData = useMemo(
@@ -113,8 +134,9 @@ const InvestmentsPage = () => {
       { name: "Stock", count: stockRecords.length, color: stockColor },
       { name: "Coin", count: coinRecords.length, color: warningColor },
       { name: "SIP", count: sipRecords.length, color: sipColor },
+      { name: "SSF", count: ssfRecords.length, color: ssfColor },
     ],
-    [stockRecords.length, coinRecords.length, sipRecords.length, stockColor, sipColor, warningColor]
+    [stockRecords.length, coinRecords.length, sipRecords.length, ssfRecords.length, stockColor, sipColor, ssfColor, warningColor]
   );
 
   const monthlyTrend = useMemo(() => {
@@ -125,17 +147,29 @@ const InvestmentsPage = () => {
         if (Number.isNaN(d.getTime())) return;
         const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
         const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
-        const entry = map.get(mk) || { mk, label, stock: 0, sip: 0 };
+        const entry = map.get(mk) || { mk, label, stock: 0, sip: 0, ssf: 0 };
         entry[key] += Number(r.amount || 0);
+        map.set(mk, entry);
+      });
+    };
+    const addSsfTo = (records) => {
+      records.forEach((r) => {
+        const d = new Date(r.paidDate);
+        if (Number.isNaN(d.getTime())) return;
+        const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+        const entry = map.get(mk) || { mk, label, stock: 0, sip: 0, ssf: 0 };
+        entry.ssf += Number(r.totalAmount || 0);
         map.set(mk, entry);
       });
     };
     addTo(stockRecords, "stock");
     addTo(sipRecords, "sip");
+    addSsfTo(ssfRecords);
     return Array.from(map.values())
       .sort((a, b) => (a.mk > b.mk ? 1 : -1))
       .slice(-12);
-  }, [stockRecords, sipRecords]);
+  }, [stockRecords, sipRecords, ssfRecords]);
 
   const recentActivity = useMemo(() => {
     const items = [
@@ -166,15 +200,28 @@ const InvestmentsPage = () => {
         currency: r.currency || "NPR",
         formatter: fmtNPR,
       })),
+      ...ssfRecords.map((r) => ({
+        id: r._id,
+        type: "SSF",
+        color: ssfColor,
+        date: r.paidDate,
+        amount: Number(r.totalAmount || 0),
+        currency: r.currency || "NPR",
+        formatter: fmtNPR,
+      })),
     ];
     return items
       .filter((i) => i.date)
       .sort((a, b) => new Date(b.date) - new Date(a.date))
       .slice(0, 7);
-  }, [stockRecords, coinRecords, sipRecords, stockColor, sipColor, warningColor]);
+  }, [stockRecords, coinRecords, sipRecords, ssfRecords, stockColor, sipColor, ssfColor, warningColor]);
 
-  const isOverviewLoading = stockLoading || coinLoading || sipLoading;
-  const hasOverviewData = stockRecords.length > 0 || coinRecords.length > 0 || sipRecords.length > 0;
+  const isOverviewLoading = stockLoading || coinLoading || sipLoading || ssfLoading;
+  const hasOverviewData =
+    stockRecords.length > 0 ||
+    coinRecords.length > 0 ||
+    sipRecords.length > 0 ||
+    ssfRecords.length > 0;
 
   return (
     <Box
@@ -315,7 +362,7 @@ const InvestmentsPage = () => {
                 Portfolio Overview
               </Typography>
               <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                Stock and SIP capital are both tracked in NPR, so they're combined below. Coin capital is tracked
+                Stock, SIP, and SSF capital are tracked in NPR and combined below. Coin capital is tracked
                 separately in THB and shown on its own.
               </Typography>
             </Box>
@@ -340,7 +387,14 @@ const InvestmentsPage = () => {
                 <InvestmentStatCard label="Stock capital" value={fmtNPR(stockTotal)} sub={`${stockRecords.length} entries`} color={stockColor} icon={ShowChartIcon} />
                 <InvestmentStatCard label="SIP capital" value={fmtNPR(sipTotal)} sub={`${sipRecords.length} entries`} color={sipColor} icon={SavingsIcon} />
                 <InvestmentStatCard
-                  label="NPR portfolio (Stock + SIP)"
+                  label="SSF capital"
+                  value={fmtNPR(ssfTotal)}
+                  sub={`${ssfRecords.length} entries · totalAmount`}
+                  color={ssfColor}
+                  icon={HealthAndSafetyIcon}
+                />
+                <InvestmentStatCard
+                  label="NPR portfolio (Stock + SIP + SSF)"
                   value={fmtNPR(nprPortfolioTotal)}
                   color={coinColor}
                   icon={AccountBalanceIcon}
@@ -363,7 +417,7 @@ const InvestmentsPage = () => {
                   </Typography>
                   {allocationData.length === 0 ? (
                     <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                      No Stock or SIP capital recorded yet.
+                      No Stock, SIP, or SSF capital recorded yet.
                     </Typography>
                   ) : (
                     <ResponsiveContainer width="100%" height={240}>
@@ -395,7 +449,7 @@ const InvestmentsPage = () => {
                   </Typography>
                   {monthlyTrend.length === 0 ? (
                     <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                      No Stock or SIP contributions recorded yet.
+                      No Stock, SIP, or SSF contributions recorded yet.
                     </Typography>
                   ) : (
                     <ResponsiveContainer width="100%" height={240}>
@@ -409,6 +463,10 @@ const InvestmentsPage = () => {
                             <stop offset="0%" stopColor={sipColor} stopOpacity={0.5} />
                             <stop offset="100%" stopColor={sipColor} stopOpacity={0.03} />
                           </linearGradient>
+                          <linearGradient id="ssfTrendFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={ssfColor} stopOpacity={0.5} />
+                            <stop offset="100%" stopColor={ssfColor} stopOpacity={0.03} />
+                          </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke={investmentColors.grid} />
                         <XAxis dataKey="label" stroke={investmentColors.axis} tick={{ fill: investmentColors.axis, fontSize: 11 }} />
@@ -418,12 +476,20 @@ const InvestmentsPage = () => {
                           tickFormatter={(v) => `${(v / 1000).toFixed(0)}K`}
                         />
                         <RechartsTooltip
-                          formatter={(value, name) => [fmtNPR(value), name === "stock" ? "Stock" : "SIP"]}
+                          formatter={(value, name) => {
+                            const labels = { stock: "Stock", sip: "SIP", ssf: "SSF" };
+                            return [fmtNPR(value), labels[name] || name];
+                          }}
                           contentStyle={{ backgroundColor: theme.palette.background.paper, border: `1px solid ${theme.palette.divider}`, borderRadius: 12 }}
                         />
-                        <Legend formatter={(v) => (v === "stock" ? "Stock" : "SIP")} />
+                        <Legend
+                          formatter={(v) =>
+                            ({ stock: "Stock", sip: "SIP", ssf: "SSF" }[v] || v)
+                          }
+                        />
                         <Area type="monotone" dataKey="stock" stackId="1" stroke={stockColor} fill="url(#stockTrendFill)" strokeWidth={2} />
                         <Area type="monotone" dataKey="sip" stackId="1" stroke={sipColor} fill="url(#sipTrendFill)" strokeWidth={2} />
+                        <Area type="monotone" dataKey="ssf" stackId="1" stroke={ssfColor} fill="url(#ssfTrendFill)" strokeWidth={2} />
                       </AreaChart>
                     </ResponsiveContainer>
                   )}
@@ -542,6 +608,7 @@ const InvestmentsPage = () => {
       {activeTab === 1 && <StockInvestmentPage />}
       {activeTab === 2 && <CoinInvestmentPage />}
       {activeTab === 3 && <SipInvestmentPage />}
+      {activeTab === 4 && <SsfInvestmentPage />}
     </Box>
   );
 };

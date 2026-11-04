@@ -24,6 +24,29 @@ export interface SipInvestment {
   currency: string;
 }
 
+export interface SsfCapitalRecord {
+  _id: string;
+  amount: number;
+  monthsPaid: number;
+  totalAmount: number;
+  dateAdded: string;
+  paidDate: string;
+  currency: string;
+  notes: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SsfCapitalSummary {
+  totalAmount: number;
+  totalMonthsPaid: number;
+  recordCount: number;
+  firstPaidDate?: string;
+  lastPaidDate?: string;
+  averageAmount: number;
+  records: SsfCapitalRecord[];
+}
+
 export interface StockInvestment {
   _id: string;
   date: string;
