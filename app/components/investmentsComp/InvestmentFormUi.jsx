@@ -185,7 +185,7 @@ const FormSection = ({ title, subtitle, children }) => (
   </Box>
 );
 
-const StockCapitalTypeSelector = ({ value, onChange }) => {
+export const CapitalTypeSelector = ({ value, onChange }) => {
   const selected = normalizeStockCapitalType(value);
   return (
     <Box sx={{ mb: 2.5 }}>
@@ -257,7 +257,7 @@ export const StockFormFields = ({ formId, formData, onChange, onSubmit, currenci
     <Box component="form" id={formId} onSubmit={onSubmit}>
       <Stack spacing={3}>
         <Paper elevation={0} sx={{ ...insetPanelSx, p: { xs: 2, sm: 2.5 } }}>
-          <StockCapitalTypeSelector value={formData.type} onChange={onChange} />
+          <CapitalTypeSelector value={formData.type} onChange={onChange} />
           <FormSection title="Investment details" subtitle={`Capital ${capitalType === "SELL" ? "withdrawn" : "contributed"} in ${formData.currency || "NPR"}`}>
             <Grid container spacing={2}>
               <Grid item xs={12} sm={6}>
@@ -364,16 +364,23 @@ export const CoinFormFields = ({
 }) => {
   const fieldSx = accentFieldSx(accent);
   const size = isMobile ? "small" : "medium";
+  const capitalType = normalizeStockCapitalType(formData.type);
+  const amountNum = Number(formData.amount);
+  const chargeNum = Number(formData.transactionCharge);
   const totalPreview =
-    formData.amount && formData.transactionCharge
-      ? Number(formData.amount) + Number(formData.transactionCharge)
+    formData.amount !== "" && formData.transactionCharge !== "" && !Number.isNaN(amountNum) && !Number.isNaN(chargeNum)
+      ? amountNum + chargeNum
       : null;
 
   return (
     <Box component="form" id={formId} onSubmit={onSubmit}>
       <Stack spacing={3}>
         <Paper elevation={0} sx={{ ...insetPanelSx, p: { xs: 2, sm: 2.5 } }}>
-          <FormSection title="Investment details" subtitle="Amounts in BHT (Thai Baht)">
+          <CapitalTypeSelector value={formData.type} onChange={onChange} />
+          <FormSection
+            title="Investment details"
+            subtitle={`${capitalType === "SELL" ? "Withdrawal / sale" : "Contribution"} in BHT (Thai Baht)`}
+          >
             <Grid container spacing={2}>
               <Grid item xs={12}>
                 <TextField
@@ -467,7 +474,7 @@ export const CoinFormFields = ({
                 }}
               >
                 <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 600 }}>
-                  Estimated total (amount + charges)
+                  {capitalType === "SELL" ? "Estimated sell total (amount + charges)" : "Estimated total (amount + charges)"}
                 </Typography>
                 <Typography variant="h6" fontWeight={800} sx={{ color: colors.primaryDark, mt: 0.25 }}>
                   {totalPreview.toLocaleString(undefined, { maximumFractionDigits: 2 })} BHT

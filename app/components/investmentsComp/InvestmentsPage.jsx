@@ -35,6 +35,8 @@ import { themedCardSx, colors, investmentChartColors } from "../../themeStyles";
 import {
   normalizeStockCapitalType,
   signedStockCapitalAmount,
+  normalizeCapitalType,
+  signedCoinGrandTotal,
 } from "../../services/stockCapitalHelpers";
 
 const STOCK_API = process.env.NEXT_PUBLIC_API_URL_STOCK_CAPITAL;
@@ -123,7 +125,9 @@ const InvestmentsPage = () => {
     [ssfResp, ssfRecords]
   );
   const coinTotal = useMemo(
-    () => coinResp?.summary?.grandTotal ?? coinRecords.reduce((sum, r) => sum + Number(r.totalAmount || 0), 0),
+    () =>
+      coinResp?.summary?.grandTotal ??
+      coinRecords.reduce((sum, r) => sum + signedCoinGrandTotal(r), 0),
     [coinResp, coinRecords]
   );
   const nprPortfolioTotal = stockTotal + sipTotal + ssfTotal;
@@ -195,10 +199,10 @@ const InvestmentsPage = () => {
       })),
       ...coinRecords.map((r) => ({
         id: r._id,
-        type: "Coin",
-        color: warningColor,
+        type: `Coin · ${normalizeCapitalType(r.type)}`,
+        color: normalizeCapitalType(r.type) === "SELL" ? colors.errorDark : warningColor,
         date: r.date,
-        amount: Number(r.totalAmount || 0),
+        amount: signedCoinGrandTotal(r),
         currency: r.currency || "THB",
         formatter: fmtTHB,
       })),
@@ -416,7 +420,13 @@ const InvestmentsPage = () => {
                   color={coinColor}
                   icon={AccountBalanceIcon}
                 />
-                <InvestmentStatCard label="Coin capital (THB)" value={fmtTHB(coinTotal)} sub={`${coinRecords.length} entries · tracked separately`} color={warningColor} icon={CurrencyBitcoinIcon} />
+                <InvestmentStatCard
+                  label="Coin capital (THB, net)"
+                  value={fmtTHB(coinTotal)}
+                  sub={`${coinRecords.length} entries · buy − sell grand total`}
+                  color={warningColor}
+                  icon={CurrencyBitcoinIcon}
+                />
               </Stack>
 
               <Box

@@ -53,9 +53,26 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts";
+import {
+  normalizeCapitalType,
+  signedCoinAmount,
+  signedCoinGrandTotal,
+} from "../../services/stockCapitalHelpers";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL_COIN_CAPITAL;
 
+const emptyCoinForm = () => ({
+  date: "",
+  amount: "",
+  transactionCharge: "0",
+  type: "BUY",
+});
+
+const TYPE_FILTERS = [
+  { key: "all", label: "All" },
+  { key: "BUY", label: "Buy" },
+  { key: "SELL", label: "Sell" },
+];
 
 const CoinInvestmentPage = () => {
   const theme = useTheme();
@@ -64,11 +81,8 @@ const CoinInvestmentPage = () => {
   const isTablet = useMediaQuery(theme.breakpoints.between('sm', 'md'));
   
   const queryClient = useQueryClient();
-  const [formData, setFormData] = useState({
-    date: "",
-    amount: "",
-    transactionCharge: "",
-  });
+  const [formData, setFormData] = useState(emptyCoinForm);
+  const [typeFilter, setTypeFilter] = useState("all");
   const [openAddDialog, setOpenAddDialog] = useState(false);
   const [openEditDialog, setOpenEditDialog] = useState(false);
   const [openDeleteDialog, setOpenDeleteDialog] = useState(false);
@@ -93,9 +107,10 @@ const CoinInvestmentPage = () => {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["coinInvestments"],
+    queryKey: ["coinInvestments", typeFilter],
     queryFn: async () => {
-      const response = await fetch(`${API_BASE_URL}/coin-capital`);
+      const query = typeFilter !== "all" ? `?type=${typeFilter}` : "";
+      const response = await fetch(`${API_BASE_URL}/coin-capital${query}`);
       if (!response.ok) {
         throw new Error("Failed to fetch coin investments");
       }
@@ -103,21 +118,35 @@ const CoinInvestmentPage = () => {
     },
   });
 
+  const { data: summaryResponse } = useQuery({
+    queryKey: ["coinInvestmentsSummary"],
+    queryFn: async () => {
+      const response = await fetch(`${API_BASE_URL}/coin-capital/summary/total`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch coin capital summary");
+      }
+      return response.json();
+    },
+  });
+
   const coinInvestments = apiResponse?.data || [];
+  const summary = summaryResponse?.data;
+  const listSummary = apiResponse?.summary;
+
+  const invalidateCoin = () => {
+    queryClient.invalidateQueries({ queryKey: ["coinInvestments"] });
+    queryClient.invalidateQueries({ queryKey: ["coinInvestmentsSummary"] });
+  };
 
   // Add new investment mutation
   const addInvestmentMutation = useMutation({
     mutationFn: async (newInvestment) => {
-      const totalAmount = parseFloat(newInvestment.amount) + parseFloat(newInvestment.transactionCharge);
       const response = await fetch(`${API_BASE_URL}/coin-capital`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          ...newInvestment,
-          totalAmount,
-        }),
+        body: JSON.stringify(newInvestment),
       });
       if (!response.ok) {
         throw new Error("Failed to add investment");
@@ -125,8 +154,8 @@ const CoinInvestmentPage = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["coinInvestments"] });
-      setFormData({ date: "", amount: "", transactionCharge: "" });
+      invalidateCoin();
+      setFormData(emptyCoinForm());
       setOpenAddDialog(false);
     },
   });
@@ -147,8 +176,8 @@ const CoinInvestmentPage = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["coinInvestments"] });
-      setFormData({ date: "", amount: "", transactionCharge: "" });
+      invalidateCoin();
+      setFormData(emptyCoinForm());
       setOpenEditDialog(false);
       setSelectedInvestment(null);
     },
@@ -166,7 +195,7 @@ const CoinInvestmentPage = () => {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["coinInvestments"] });
+      invalidateCoin();
       setOpenDeleteDialog(false);
       setSelectedInvestment(null);
     },
@@ -181,7 +210,7 @@ const CoinInvestmentPage = () => {
   };
 
   const handleOpenAddDialog = () => {
-    setFormData({ date: "", amount: "", transactionCharge: "" });
+    setFormData(emptyCoinForm());
     setOpenAddDialog(true);
   };
 
@@ -191,6 +220,7 @@ const CoinInvestmentPage = () => {
       date: investment.date.split("T")[0],
       amount: investment.amount.toString(),
       transactionCharge: investment.transactionCharge.toString(),
+      type: normalizeCapitalType(investment.type),
     });
     setOpenEditDialog(true);
   };
@@ -200,27 +230,34 @@ const CoinInvestmentPage = () => {
     setOpenDeleteDialog(true);
   };
 
+  const buildCoinPayload = () => {
+    if (!formData.date || formData.amount === "") return null;
+    const amount = parseFloat(formData.amount);
+    const transactionCharge = parseFloat(formData.transactionCharge || "0");
+    if (Number.isNaN(amount) || amount < 0 || Number.isNaN(transactionCharge) || transactionCharge < 0) return null;
+    return {
+      date: formData.date,
+      amount,
+      transactionCharge,
+      type: formData.type === "SELL" ? "SELL" : "BUY",
+      currency: "THB",
+      totalAmount: amount + transactionCharge,
+    };
+  };
+
   const handleAddSubmit = (e) => {
     e.preventDefault();
-    if (formData.date && formData.amount && formData.transactionCharge) {
-      addInvestmentMutation.mutate({
-        date: formData.date,
-        amount: parseFloat(formData.amount),
-        transactionCharge: parseFloat(formData.transactionCharge),
-      });
-    }
+    const payload = buildCoinPayload();
+    if (payload) addInvestmentMutation.mutate(payload);
   };
 
   const handleEditSubmit = (e) => {
     e.preventDefault();
-    if (formData.date && formData.amount && formData.transactionCharge && selectedInvestment) {
+    const payload = buildCoinPayload();
+    if (payload && selectedInvestment) {
       updateInvestmentMutation.mutate({
         id: selectedInvestment._id,
-        data: {
-          date: formData.date,
-          amount: parseFloat(formData.amount),
-          transactionCharge: parseFloat(formData.transactionCharge),
-        },
+        data: payload,
       });
     }
   };
@@ -230,37 +267,24 @@ const CoinInvestmentPage = () => {
       deleteInvestmentMutation.mutate(selectedInvestment._id);
     }
   };
-  // Group investments by year
-  const getYearlyInvestments = () => {
-    if (!coinInvestments || coinInvestments.length === 0) return [];
-    
+  const chartData = useMemo(() => {
+    if (!coinInvestments.length) return [];
     const yearlyData = {};
-
     coinInvestments.forEach((investment) => {
       const year = new Date(investment.date).getFullYear();
       if (!yearlyData[year]) {
-        yearlyData[year] = {
-          amount: 0,
-          charges: 0,
-          total: 0,
-        };
+        yearlyData[year] = { year, buyGrand: 0, sellGrand: 0, netGrand: 0 };
       }
-      yearlyData[year].amount += investment.amount;
-      yearlyData[year].charges += investment.transactionCharge;
-      yearlyData[year].total += investment.totalAmount;
+      const total = Number(investment.totalAmount || 0);
+      const type = normalizeCapitalType(investment.type);
+      if (type === "SELL") yearlyData[year].sellGrand += total;
+      else yearlyData[year].buyGrand += total;
+      yearlyData[year].netGrand = yearlyData[year].buyGrand - yearlyData[year].sellGrand;
     });
-
     return Object.keys(yearlyData)
       .sort()
-      .map((year) => ({
-        year: year,
-        amount: yearlyData[year].amount,
-        transactionCharges: yearlyData[year].charges,
-        totalInvestment: yearlyData[year].total,
-      }));
-  };
-
-  const chartData = getYearlyInvestments();
+      .map((year) => yearlyData[year]);
+  }, [coinInvestments]);
 
   const formatCurrencyBHT = (amount) => {
     return new Intl.NumberFormat("th-TH", {
@@ -288,35 +312,31 @@ const CoinInvestmentPage = () => {
 
   const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
+      const row = payload[0]?.payload;
       return (
         <Paper
           sx={{
             p: 2,
             bgcolor: "background.paper",
-            border: "1px solid", borderColor: "divider",
+            border: "1px solid",
+            borderColor: "divider",
             borderRadius: 2,
           }}
         >
           <Typography variant="body2" sx={{ color: "text.primary", fontWeight: 600, mb: 1 }}>
-            Year: {payload[0].payload.year}
+            Year: {row?.year}
+          </Typography>
+          <Typography variant="body2" sx={{ color: "success.main", fontWeight: 600 }}>
+            Buy (grand): {formatCurrencyBHT(row?.buyGrand ?? 0)}
           </Typography>
           <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600 }}>
-            Investment: {formatCurrencyBHT(payload[0].payload.amount)}
+            Sell (grand): {formatCurrencyBHT(row?.sellGrand ?? 0)}
           </Typography>
-          <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600 }}>
-            Charges: {formatCurrencyBHT(payload[0].payload.transactionCharges)}
+          <Typography variant="body2" sx={{ color: "primary.main", fontWeight: 700, mt: 0.5 }}>
+            Net (BHT): {formatCurrencyBHT(row?.netGrand ?? 0)}
           </Typography>
-          <Typography
-            variant="body2"
-            sx={{ color: "primary.main", fontWeight: 700, mt: 0.5, pt: 0.5, borderTop: "1px solid", borderTopColor: "divider" }}
-          >
-            Total (BHT): {formatCurrencyBHT(payload[0].value)}
-          </Typography>
-          <Typography
-            variant="body2"
-            sx={{ color: "success.main", fontWeight: 700, mt: 0.5 }}
-          >
-            Total (NPR): {formatCurrencyNPR(convertBhtToNpr(payload[0].value))}
+          <Typography variant="body2" sx={{ color: "success.main", fontWeight: 700, mt: 0.5 }}>
+            Net (NPR): {formatCurrencyNPR(convertBhtToNpr(row?.netGrand ?? 0))}
           </Typography>
         </Paper>
       );
@@ -324,9 +344,20 @@ const CoinInvestmentPage = () => {
     return null;
   };
 
-  const totalInvestment = apiResponse?.summary?.totalAmount || coinInvestments.reduce((sum, inv) => sum + inv.amount, 0);
-  const totalCharges = apiResponse?.summary?.totalTransactionCharge || coinInvestments.reduce((sum, inv) => sum + inv.transactionCharge, 0);
-  const grandTotal = apiResponse?.summary?.grandTotal || coinInvestments.reduce((sum, inv) => sum + inv.totalAmount, 0);
+  const totalInvestment =
+    summary?.totalAmount ??
+    listSummary?.totalAmount ??
+    coinInvestments.reduce((sum, inv) => sum + signedCoinAmount(inv), 0);
+  const totalCharges =
+    summary?.totalTransactionCharge ??
+    listSummary?.totalTransactionCharge ??
+    coinInvestments.reduce((sum, inv) => sum + Number(inv.transactionCharge || 0), 0);
+  const grandTotal =
+    summary?.grandTotal ??
+    listSummary?.grandTotal ??
+    coinInvestments.reduce((sum, inv) => sum + signedCoinGrandTotal(inv), 0);
+  const totalBuyGrand = summary?.totalBuyGrand ?? listSummary?.totalBuyGrand;
+  const totalSellGrand = summary?.totalSellGrand ?? listSummary?.totalSellGrand;
   const grandTotalInNPR = convertBhtToNpr(grandTotal);
 
   const nprSubText = (bhtAmount) => `≈ ${formatCurrencyNPR(convertBhtToNpr(bhtAmount))}`;
@@ -356,7 +387,7 @@ const CoinInvestmentPage = () => {
         open={openAddDialog}
         onClose={() => setOpenAddDialog(false)}
         title="Add Coin Investment"
-        subtitle="Record amount and fees in BHT"
+        subtitle="Record coin capital buy or sell in BHT"
         icon={CurrencyBitcoinIcon}
         headerVariant="coin"
         formId="coin-add-form"
@@ -378,7 +409,7 @@ const CoinInvestmentPage = () => {
         open={openEditDialog}
         onClose={() => setOpenEditDialog(false)}
         title="Edit Coin Investment"
-        subtitle="Update date, amount, or transaction charge"
+        subtitle="Update type, date, amount, or transaction charge"
         icon={EditIcon}
         headerVariant="coin"
         formId="coin-edit-form"
@@ -409,6 +440,11 @@ const CoinInvestmentPage = () => {
         rows={
           selectedInvestment
             ? [
+                {
+                  label: "Type",
+                  value: normalizeCapitalType(selectedInvestment.type),
+                  color: normalizeCapitalType(selectedInvestment.type) === "SELL" ? colors.error : colors.success,
+                },
                 { label: "Date", value: formatDate(selectedInvestment.date) },
                 {
                   label: "Amount",
@@ -496,25 +532,29 @@ const CoinInvestmentPage = () => {
           }}
         >
           <InvestmentStatCard
-            label="Total investment (BHT)"
+            label="Net amount (BHT)"
             value={formatCurrencyBHT(totalInvestment)}
-            sub={nprSubText(totalInvestment)}
+            sub="Buy amounts − sell amounts"
             color={colors.errorDark}
             icon={CurrencyBitcoinIcon}
           />
           <InvestmentStatCard
-            label="Transaction charges"
-            value={formatCurrencyBHT(totalCharges)}
-            sub={nprSubText(totalCharges)}
-            color={colors.errorDark}
-            icon={PaymentsIcon}
-          />
-          <InvestmentStatCard
-            label="Grand total (BHT)"
+            label="Net grand total (BHT)"
             value={formatCurrencyBHT(grandTotal)}
-            sub={nprSubText(grandTotal)}
+            sub={
+              totalBuyGrand != null && totalSellGrand != null
+                ? `Buy ${formatCurrencyBHT(totalBuyGrand)} · Sell ${formatCurrencyBHT(totalSellGrand)}`
+                : nprSubText(grandTotal)
+            }
             color={colors.primaryDark}
             icon={AccountBalanceWalletIcon}
+          />
+          <InvestmentStatCard
+            label="Transaction charges"
+            value={formatCurrencyBHT(totalCharges)}
+            sub="Sum of all charges (buy + sell)"
+            color={colors.errorDark}
+            icon={PaymentsIcon}
           />
           <InvestmentStatCard
             label={`NPR amount (×${conversionRate.toFixed(1)})`}
@@ -547,8 +587,33 @@ const CoinInvestmentPage = () => {
             transition: "all 0.3s ease",
           }}
         >
-          Add Investment
+          Add Capital
         </Button>
+      </Stack>
+
+      <Stack direction="row" spacing={1} sx={{ mb: 3, flexWrap: "wrap", gap: 1 }}>
+        {TYPE_FILTERS.map((filter) => {
+          const active = typeFilter === filter.key;
+          return (
+            <Button
+              key={filter.key}
+              size="small"
+              onClick={() => setTypeFilter(filter.key)}
+              sx={{
+                borderRadius: "999px",
+                textTransform: "none",
+                fontWeight: 700,
+                px: 2,
+                bgcolor: active ? alpha(colors.primaryDark, 0.15) : "background.default",
+                color: active ? colors.primaryDark : "text.secondary",
+                border: "1px solid",
+                borderColor: active ? alpha(colors.primaryDark, 0.45) : "divider",
+              }}
+            >
+              {filter.label}
+            </Button>
+          );
+        })}
       </Stack>
 
       {/* Bar Chart */}
@@ -580,7 +645,7 @@ const CoinInvestmentPage = () => {
               Yearly Coin Investment Overview
             </Typography>
             <Typography variant="body2" sx={{ color: "text.secondary", fontSize: { xs: '0.8125rem', sm: '0.875rem' } }}>
-              Total amount invested per year in BHT (including transaction charges)
+              Buy vs sell grand totals per year (amount + charges)
             </Typography>
           </Box>
         </Box>
@@ -614,12 +679,8 @@ const CoinInvestmentPage = () => {
                 </span>
               )}
             />
-            <Bar
-              dataKey="totalInvestment"
-              fill="url(#coinGradient)"
-              name="Total Investment (with charges)"
-              radius={[8, 8, 0, 0]}
-            />
+            <Bar dataKey="buyGrand" fill={colors.successDark} name="Buy (grand)" radius={[8, 8, 0, 0]} />
+            <Bar dataKey="sellGrand" fill={colors.errorDark} name="Sell (grand)" radius={[8, 8, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </Paper>
@@ -697,6 +758,22 @@ const CoinInvestmentPage = () => {
                   }}
                 >
                   Date
+                </TableCell>
+                <TableCell
+                  align="center"
+                  sx={{
+                    fontWeight: "bold",
+                    fontSize: { xs: "0.75rem", sm: "0.8rem", md: "0.85rem" },
+                    bgcolor: "background.paper",
+                    color: "text.primary",
+                    letterSpacing: 0.5,
+                    textTransform: "uppercase",
+                    borderBottom: "2px solid",
+                    borderBottomColor: "error.main",
+                    px: { xs: 1, sm: 2 },
+                  }}
+                >
+                  Type
                 </TableCell>
                 <TableCell
                   align="center"
@@ -796,7 +873,10 @@ const CoinInvestmentPage = () => {
             <TableBody>
               {[...coinInvestments]
                 .sort((a, b) => new Date(b.date) - new Date(a.date))
-                .map((transaction, index) => (
+                .map((transaction) => {
+                const rowType = normalizeCapitalType(transaction.type);
+                const isSell = rowType === "SELL";
+                return (
                 <TableRow
                   key={transaction._id}
                   sx={{
@@ -818,7 +898,25 @@ const CoinInvestmentPage = () => {
                     </Typography>
                   </TableCell>
                   <TableCell align="center" sx={{ px: { xs: 1, sm: 2 } }}>
-                    <Typography variant="body1" fontWeight="700" sx={{ color: "error.main", fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+                    <Chip
+                      label={rowType}
+                      size="small"
+                      sx={{
+                        fontWeight: 800,
+                        bgcolor: alpha(isSell ? colors.error : colors.success, 0.12),
+                        color: isSell ? colors.errorDark : colors.successDark,
+                        border: "1px solid",
+                        borderColor: alpha(isSell ? colors.error : colors.success, 0.35),
+                      }}
+                    />
+                  </TableCell>
+                  <TableCell align="center" sx={{ px: { xs: 1, sm: 2 } }}>
+                    <Typography
+                      variant="body1"
+                      fontWeight="700"
+                      sx={{ color: isSell ? "error.main" : "success.main", fontSize: { xs: "0.875rem", sm: "1rem" } }}
+                    >
+                      {isSell ? "−" : "+"}
                       {formatCurrencyBHT(transaction.amount)}
                     </Typography>
                   </TableCell>
@@ -836,13 +934,18 @@ const CoinInvestmentPage = () => {
                     />
                   </TableCell>
                   <TableCell align="center" sx={{ px: { xs: 1, sm: 2 } }}>
-                    <Typography variant="body1" fontWeight="bold" sx={{ color: "primary.main", fontSize: { xs: '0.875rem', sm: '1rem' } }}>
+                    <Typography
+                      variant="body1"
+                      fontWeight="bold"
+                      sx={{ color: isSell ? "error.main" : "primary.main", fontSize: { xs: "0.875rem", sm: "1rem" } }}
+                    >
+                      {isSell ? "−" : "+"}
                       {formatCurrencyBHT(transaction.totalAmount)}
                     </Typography>
                   </TableCell>
                   <TableCell align="center" sx={{ px: { xs: 1, sm: 2 } }}>
                     <Typography variant="body2" fontWeight="700" sx={{ color: "success.main", fontSize: { xs: "0.8rem", sm: "0.875rem" } }}>
-                      {formatCurrencyNPR(convertBhtToNpr(transaction.totalAmount))}
+                      {formatCurrencyNPR(convertBhtToNpr(isSell ? -transaction.totalAmount : transaction.totalAmount))}
                     </Typography>
                   </TableCell>
                 <TableCell align="center" sx={{ display: { xs: 'none', md: 'table-cell' }, px: { xs: 1, sm: 2 } }}>
@@ -889,7 +992,8 @@ const CoinInvestmentPage = () => {
                   </Box>
                 </TableCell>
               </TableRow>
-            ))}
+            );
+            })}
           </TableBody>
         </Table>
       </TableContainer>

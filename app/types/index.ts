@@ -75,7 +75,25 @@ export interface CoinInvestment {
   amount: number;
   transactionCharge: number;
   totalAmount: number;
+  type: StockCapitalType;
   currency: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CoinCapitalSummary {
+  totalAmount: number;
+  totalTransactionCharge: number;
+  grandTotal: number;
+  totalBuyAmount: number;
+  totalSellAmount: number;
+  totalBuyGrand: number;
+  totalSellGrand: number;
+  recordCount: number;
+  firstInvestmentDate?: string;
+  lastInvestmentDate?: string;
+  averageAmount?: number;
+  averageTransactionCharge?: number;
 }
 
 export interface Note {
