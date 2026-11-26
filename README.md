@@ -13,7 +13,7 @@ A personal finance web app for tracking day-to-day transactions, analyzing spend
 | Data fetching | [TanStack Query](https://tanstack.com/query) v5 |
 | Charts | [Highcharts](https://www.highcharts.com/) + `highcharts-react-official` (analysis, SIP, gauges), Recharts (portfolio & investment overview) |
 | Dates | Day.js, `date-fns`, MUI X Date Pickers |
-| Export | jsPDF, jspdf-autotable |
+| Export | jsPDF, jspdf-autotable, SheetJS (`xlsx`, from the SheetJS CDN) |
 | Feedback | react-hot-toast |
 | Types | TypeScript (`app/types/index.ts`, `app/services/*.ts`) alongside JS/JSX components |
 
@@ -97,6 +97,7 @@ Pinned reminders and details, presented as a sticky-note board rather than a tab
 - Pill quick-range toggle (Last 7d / 30d / 90d) plus manual start/end date pickers and an optional single-category filter
 - Live preview before download: transaction count and the first five rows, each with a currency badge
 - **CSV export** (UTF-8 BOM, quote-escaped) and **PDF export** (jsPDF + autotable, lazy-loaded, with a totals header)
+- **Move to the new MoneyMgr** — "Download Excel backup" saves everything from both backends (their `/api/export`) as one `.xlsx`: sheets *Transactions, Notes, Categories, Currencies, Stock trades, Stock capital, Coin capital, SIP capital, SSF capital*. Upload it in MoneyMgr v2 under **Import → Restore from old app**. The sheet and column names are the contract with v2 (`app/components/exportPage/backupWorkbook.js` ↔ `mgr_frontEnd/lib/restore.ts`); change them together.
 - Emoji prefixes are stripped from legacy category names in both output formats
 
 ![Export Functionality](https://github.com/user-attachments/assets/12c73b70-1e8a-408a-a584-e47e8ba4ec48)

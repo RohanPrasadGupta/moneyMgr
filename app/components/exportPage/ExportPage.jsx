@@ -33,6 +33,7 @@ import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { themedCardSx, colors, gradients, currencyBadgeSx } from "../../themeStyles";
 import PageLoadingState from "../common/PageLoadingState";
+import MoveToV2Card from "./MoveToV2Card";
 
 const KpiCard = ({ icon: Icon, label, value, gradient, glow }) => (
   <Box
@@ -457,6 +458,8 @@ const ExportPage = () => {
         overflow: "hidden",
       }}
     >
+      <MoveToV2Card />
+
       {/* Header */}
       <Box sx={{ ...sectionPaperSx, width: "100%", mb: { xs: 3, sm: 4 }, p: { xs: 2, sm: 3, md: 4 } }}>
         <Box sx={{ position: "absolute", top: "-50%", right: "-20%", width: "60%", height: "150%", background: "radial-gradient(ellipse at center, rgba(100, 181, 246, 0.15) 0%, transparent 70%)", zIndex: 0 }} />
